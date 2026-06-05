@@ -1,0 +1,153 @@
+// 1. กำหนดคีย์เชื่อมต่อ LINE 
+var channelToken = "KHzGfvEAZIDRWzx/Rnq0Avtc0WDCLlpYSH7we1Zlwigz/+uv2fTyCOxyrGXunCQ8jbp4UsQYxX+0pQinl43tZe3jBR54n1tuDe+4XifPDSMfNQritlpFLPOz5NnA7nIAXPfig7pN/XMim3Wq7DyBRAdB04t89/1O/w1cDnyilFU="; 
+
+// 2. คีย์เชื่อมข้อมูลฐานข้อมูลแอปแบดมินตัน Lovable (Supabase)
+var supabaseUrl = "https://wsnppspghmrbnxthbjii.supabase.co"; 
+var supabaseKey = "sb_publishable_E9YlOEsf9z9dJK-KXWpfWQ_muGrIB6q"; 
+
+function replyMsg(replyToken, mess, channelToken) {
+  var url = 'https://api.line.me/v2/bot/message/reply';
+  var opt = {
+    'headers': {
+      'Content-Type': 'application/json; charset=UTF-8',
+      'Authorization': 'Bearer ' + channelToken,
+    },
+    'method': 'post',
+    'payload': JSON.stringify({
+      'replyToken': replyToken,
+      'messages': mess
+    }),
+    'muteHttpExceptions': true
+  };
+  UrlFetchApp.fetch(url, opt);
+}
+
+function doPost(e) {
+  try {
+    var value = JSON.parse(e.postData.contents);
+    var events = value.events;
+    if (!events || events.length === 0) return;
+    
+    var event = events[0];
+    var type = event.type;
+    var replyToken = event.replyToken;
+
+    switch (type) {
+      case 'follow':
+        var welcomeMess = [{"type":"text","text":"สวัสดีครับ ยินดีต้อนรับสู่ SmashZone บอทอัจฉริยะประจำสนาม! พิมพ์คำว่า 'คะแนน' เพื่อดูผลการแข่งขัน หรือพิมพ์ 'จองสนาม' ได้เลยครับ"}];
+        replyMsg(replyToken, welcomeMess, channelToken);
+        break;
+      case 'message':
+        var messageType = event.message.type;
+        if (messageType == "text") {
+          checkKeyword(event); 
+        } else {
+          var noSupportMess = [{"type":"text","text":"ระบบปัจจุบันรองรับข้อความตัวอักษรเพื่อเช็กข้อมูลครับ"}];
+          replyMsg(replyToken, noSupportMess, channelToken);
+        }
+        break;
+      default:
+        break;
+    }
+  } catch(err) {
+    // 
+  }
+}
+
+// ฟังก์ชันดึงตารางคะแนนจาก Supabase
+function getLovableData() {
+  try {
+    var url = supabaseUrl + "/rest/v1/matches?select=*";
+    var options = {
+      "method": "get",
+      "headers": {
+        "apikey": supabaseKey,
+        "Authorization": "Bearer " + supabaseKey
+      },
+      "muteHttpExceptions": true
+    };
+    var response = UrlFetchApp.fetch(url, options);
+    if (response.getResponseCode() === 200) {
+      var rawData = response.getContentText();
+      return formatMatchesText(rawData);
+    }
+    return "ไม่พบข้อมูลแมตช์การแข่งขันในระบบขณะนี้ครับ";
+  } catch(e) {
+    return "ขออภัยด้วยครับ ระบบเชื่อมต่อฐานข้อมูลสนามหลักขัดข้องชั่วคราว";
+  }
+}
+
+// ฟังก์ชันจัดรูปแบบข้อความตารางแข่งขัน
+function formatMatchesText(rawData) {
+  try {
+    var matches = JSON.parse(rawData);
+    if (matches.length === 0) return "🏸 ตอนนี้ยังไม่มีตารางแข่งขันในระบบครับ";
+    
+    var text = "🏸 รายงานผลและตารางแข่งขันคู่อัปเดตล่าสุด 🏸\n\n";
+    for (var i = 0; i < matches.length; i++) {
+      var m = matches[i];
+      text += "🔹 แมตช์ที่ " + (i+1) + "\n";
+      text += "ทีม: " + (m.team_a || "ไม่ระบุ") + " VS " + (m.team_b || "ไม่ระบุ") + "\n";
+      if (m.score_a !== undefined && m.score_b !== undefined) {
+        text += "คะแนน: " + m.score_a + " - " + m.score_b + "\n";
+      }
+      text += "สถานะ: " + (m.status === "completed" ? "แข่งเสร็จแล้ว" : "กำลังรอแข่ง") + "\n";
+      text += "----------------------\n";
+    }
+    text += "\n🔗 ดูรายละเอียดเรียลไทม์บนเว็บ: https://badmin-ai.lovable.app";
+    return text;
+  } catch(e) {
+    return "ดึงข้อมูลตารางแข่งขันสำเร็จ แต่การแปลงข้อความแสดงผลติดขัดครับ";
+  }
+}
+
+// 🔥 ฟังก์ชันหลัก: ตรวจสอบคีย์เวิร์ด (เพิ่มเมนูใหม่ของน้าแล้ว)
+function checkKeyword(event) {
+  var userMessage = event.message.text.trim().toLowerCase(); 
+  var replyToken = event.replyToken;
+  var textReply = "";
+
+  // ----- 1. หมวด ทักทาย -----
+  if (userMessage.includes("สวัสดี") || userMessage.includes("หวัดดี") || userMessage.includes("ดีจ้า") || userMessage.includes("hi") || userMessage.includes("hello")) {
+    textReply = "ยินดีต้อนรับสู่ SmashZone ครับพี่ๆ!!! 🏸 พิมพ์เช็กข้อมูลที่ต้องการได้เลยจ้า\n\n📌 คำค้นหาแนะนำ:\n• พิมพ์ 'คะแนน' : ดูตารางผลการแข่งขันล่าสุด\n• พิมพ์ 'จองคอร์ด' : หน้าต่างจองสนาม\n• พิมพ์ 'การจองของฉัน' : เช็กประวัติและรายการที่น้าจองไว้\n• พิมพ์ 'ปรึกษา AI' : คุยถามตอบกับ AI บนหน้าเว็บ";
+  }
+  
+  // ----- ⭐ 2. หมวด การจองของฉัน (เพิ่มใหม่) -----
+  else if (userMessage.includes("การจองของฉัน") || userMessage.includes("ดูการจอง") || userMessage.includes("เช็กการจอง") || userMessage.includes("ประวัติการจอง") || userMessage.includes("my booking")) {
+    textReply = "📅 พี่ๆสามารถเข้าไปตรวจสอบรายละเอียด รายการคอร์ดที่จองไว้ หรือเช็กสถานะการจองทั้งหมดของน้าได้ผ่านลิงก์ด้านล่างนี้เลยค้าบบ!\n👉 ลิงก์เช็กการจอง: https://badmin-ai.lovable.app/my-bookings";
+  }
+
+  // ----- ⭐ 3. หมวด ปรึกษา AI (เพิ่มใหม่) -----
+  else if (userMessage.includes("ปรึกษา ai") || userMessage.includes("คุยกับ ai") || userMessage.includes("ถาม ai") || userMessage.includes("ai") || userMessage.includes("บอท") || userMessage.includes("chat")) {
+    textReply = "🤖 ห้องแชทอัจฉริยะเปิดให้บริการแล้วจ้า! หากต้องการปรึกษาเทคนิค แผนการเล่น หรือสอบถามข้อมูลเชิงลึกกับ AI จิ้มลิงก์นี้เปิดหน้าแชทคุยได้เลยครับ!\n👉 ลิงก์ห้องแชท AI: https://badmin-ai.lovable.app/chat";
+  }
+  
+  // ----- 4. หมวด คะแนน / ตารางการแข่งขัน (Supabase) -----
+  else if (userMessage.includes("คะแนน") || userMessage.includes("ตาราง") || userMessage.includes("ผล") || userMessage.includes("แข่ง") || userMessage.includes("score") || userMessage.includes("match")) {
+    textReply = getLovableData(); 
+  }
+  
+  // ----- 5. หมวด จองสนาม / คอร์ดว่าง -----
+  else if (userMessage.includes("จองสนาม") || userMessage.includes("คอร์ด") || userMessage.includes("สนาม") || userMessage.includes("court")) {
+    textReply = "🏸 ระบบจองคอร์ดและเช็กสนามว่างอัปเดตแบบเรียลไทม์\n\nพี่ๆสามารถคลิกเข้าไปดูหน้าตารางเวลาและกดจองคอร์ดด้วยตัวเองผ่านลิงก์เว็บแอป SmashZone ได้เลยค้าบบ!\n👉 ลิงก์หน้าเว็บ: https://badmin-ai.lovable.app";
+  }
+  
+  // ----- 6. หมวด ราคา / อัตราค่าบริการ -----
+  else if (userMessage.includes("ราคา") || userMessage.includes("บาท") || userMessage.includes("ค่าสนาม") || userMessage.includes("price")) {
+    textReply = "💰 อัตราค่าบริการสนามแบดมินตัน SmashZone 💰\n\n• ค่าเช่าคอร์ดทั่วไป: 200 บาท / ชั่วโมง\n• ค่าเช่าคอร์ด มีบริการให้เช่าไม้แบดมินตันและซื้อลูกแบดที่เคาน์เตอร์หน้าสนามครับ";
+  }
+  
+  // ----- 7. หมวด ติดต่อ / เวลาเปิด-ปิด -----
+  else if (userMessage.includes("ติดต่อ") || userMessage.includes("เบอร์") || userMessage.includes("เปิด") || userMessage.includes("ปิด") || userMessage.includes("เวลา") || userMessage.includes("location")) {
+    textReply = "📞 ข้อมูลการติดต่อและเวลาทำการสนาม SmashZone\n\n⏰ เวลาทำการ: เปิดให้บริการทุกวัน ตั้งแต่เวลา 16:00 น. - 24:00 น.\n📍 สถานที่ตั้ง: สนามตั้งอยู่ใกล้บริเวณหอพัก สามารถกดดูแผนที่และเส้นทางได้บนหน้าเว็บแอปเลยครับ";
+  }
+  
+  // ----- 8. Fallback -----
+  else {
+    textReply = "🤖 SmashZone ยินดีให้บริการครับ! ลองพิมพ์คำสั้น ๆ เหล่านี้ดูนะครับ:\n• 'คะแนน' (ดูผลแข่งขัน)\n• 'จองคอร์ด' (หน้าจองสนาม)\n• 'การจองของฉัน' (ดูรายการที่จองไว้)\n• 'ปรึกษา AI' (คุยกับระบบ AI)";
+  }
+
+  // ส่งข้อความกลับไปหา LINE ผู้ใช้
+  var mess = [{"type": "text", "text": textReply}];
+  replyMsg(replyToken, mess, channelToken);
+}
